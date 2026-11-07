@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Satyug design primitives</title>
+  <link rel="stylesheet" href="./tokens.css" />
+  <style>
+    body {
+      margin: 0;
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: var(--font-sans);
+      font-size: var(--text-base);
+      line-height: 24px;
+    }
+    main { max-width: var(--content-max); margin: 0 auto; padding: var(--space-6); }
+    h1 { font-family: var(--font-display); font-size: var(--text-display); line-height: 48px; margin: 0 0 var(--space-4); }
+    p { color: var(--color-text-muted); }
+    .row { display: flex; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-4) 0; }
+    button, input {
+      font: inherit;
+      border-radius: var(--radius-md);
+      min-height: 40px;
+    }
+    button { padding: 0 var(--space-4); border: 1px solid transparent; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+    .primary { background: var(--color-accent); color: var(--color-on-accent); }
+    .secondary { background: var(--color-surface); color: var(--color-text); border-color: var(--color-border); }
+    .ghost { background: transparent; color: var(--color-text); }
+    .danger { background: var(--color-surface); color: var(--color-danger); border-color: var(--color-danger); }
+    input {
+      background: var(--color-surface);
+      color: var(--color-text);
+      border: 1px solid var(--color-border-input);
+      padding: 0 var(--space-3);
+      width: min(100%, 420px);
+    }
+    .card {
+      background: var(--color-surface);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+      padding: var(--space-4);
+      max-width: 360px;
+    }
+    .ok { color: var(--color-success); }
+    .wait { color: var(--color-warning); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Satyug</h1>
+    <p>Intent in. Verified outcome out. Generated pictures are labeled as generated.</p>
+    <form class="row" action="#" onsubmit="return false">
+      <label for="intent">What should Mr. Happy do?</label>
+      <input id="intent" name="intent" placeholder="Plan a Goa evening under a budget" />
+      <button class="primary" type="submit">Plan</button>
+      <button class="secondary" type="button">Voice</button>
+      <button class="ghost" type="button">Skip 3D</button>
+      <button class="danger" type="button">Reject payment</button>
+    </form>
+    <article class="card">
+      <h2>SV-GOA-0108</h2>
+      <p>North Goa coast. Six guests. Price shown before any address.</p>
+      <p class="wait">Awaiting approval</p>
+      <p class="ok">Address stays hidden until the stay is confirmed.</p>
+    </article>
+  </main>
+</body>
+</html>

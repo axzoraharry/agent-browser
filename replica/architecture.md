@@ -1,6 +1,8 @@
-# Architecture: link booking (a rebuild of the one-on-one scheduling loop)
+# Architecture: booking kernel for Satyug
 
-Reference product: the public one-on-one booking loop mapped in `replica/recon.md`. This is not that product's architecture, name, or API. Calendar and payment calls go to Google, Microsoft, and Stripe with the host's own keys.
+The product is Satyug Digital World (AXZORA Private Limited, Goa). This file is the scheduling kernel inside that product: a host publishes a bookable slot, a guest takes it, and the database rejects overlaps. The master contract is `replica/satyug/00-master-prd.md`. Villa stays, tasks, and payments are `replica/satyug/schema-platform.sql`.
+
+Reference behavior came from public help pages mapped in `replica/recon.md`. This is not that product's architecture, name, or API. Calendar calls use Google or Microsoft with the host's own keys. Satyug payments are specified separately and are not a claim about any token.
 
 ## Stack
 
