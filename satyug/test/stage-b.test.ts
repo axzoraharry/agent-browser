@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildSolid, scultaCommand } from "../src/geometry.ts";
 import { requestMotion, runMotion } from "../src/motion.ts";
@@ -56,6 +57,14 @@ test("motion targets stay on the last played poses when MotionBricks is absent",
   assert.match(result.sentence, /not installed|did not start/);
   assert.throws(() => requestMotion([pose(0)], [pose(1)]), /four poses/);
   assert.throws(() => requestMotion([pose(0), pose(1), pose(2), pose(3)], [pose(1), pose(2), pose(3), pose(4), pose(5)]), /one to four/);
+});
+
+test("the live mark is the drawn Mr. Happy", () => {
+  const html = readFileSync(new URL("../preview/world.html", import.meta.url), "utf8");
+  assert.match(html, /happy\.id = "happy"/);
+  assert.match(html, /nothing/);
+  assert.match(html, /everything/);
+  assert.match(html, /drawn pose/);
 });
 
 test("a missing Sculta binary keeps the previous mesh", () => {

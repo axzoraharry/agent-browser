@@ -10,11 +10,21 @@
     #intent { flex: 1; min-height: 40px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-input); border-radius: 12px; padding: 0 12px; }
     button { min-height: 40px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); padding: 0 12px; }
     button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-    #stage { display: grid; grid-template-columns: 1fr 320px; min-height: calc(100vh - 64px); }
-    #canvas { margin: 16px; border-radius: 20px; background: #16324a; }
+    #stage { display: grid; grid-template-columns: 1fr 320px; min-height: calc(100vh - 120px); }
+    #canvas { position: relative; margin: 16px; border-radius: 20px; background: #16324a; min-height: 640px; overflow: hidden; }
     #canvas[hidden] { display: none; }
     #panel { margin: 16px 16px 16px 0; background: var(--color-surface); border-radius: 20px; padding: 16px; }
     .modes { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 16px; }
+    #happy { position: absolute; left: 42%; bottom: 12px; width: 220px; text-align: center; }
+    #canvas[data-look="plaza"] #happy { left: 58%; }
+    #canvas[data-look="back"] #happy { left: 28%; }
+    #panel #happy { position: static; width: 160px; margin: 16px auto 0; }
+    #happy svg { width: 100%; height: auto; transform-origin: 50% 100%; animation: sway 3.2s ease-in-out infinite; }
+    #happy[data-state="speaking"] svg { animation-duration: 0.6s; }
+    #happy[data-state="working"] svg { animation: none; }
+    #happy-line { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+    @keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+    @media (prefers-reduced-motion: reduce) { #happy svg { animation: none; } }
   </style>
 </head>
 <body>
@@ -26,7 +36,9 @@
   <div class="modes" id="modes"></div>
   <div id="stage">
     <div id="canvas" role="img" aria-hidden="true"></div>
-    <section id="panel" aria-live="polite"></section>
+    <section id="panel" aria-live="polite">
+      <p id="panel-copy"></p>
+    </section>
   </div>
   <script>
     const presets = {
@@ -50,15 +62,59 @@
     const modes = document.getElementById("modes");
     const canvas = document.getElementById("canvas");
     const panel = document.getElementById("panel");
-    let reduced = false;
+    const panelCopy = document.getElementById("panel-copy");
+    const happy = document.createElement("figure");
+    happy.id = "happy";
+    happy.dataset.state = "present";
+    happy.innerHTML = `
+      <svg viewBox="0 0 220 460" fill="none" stroke="#7eb6ff" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+        <path d="M78 28c8-14 18-16 24-8M104 18c6-16 20-18 28-6M132 24c10-12 22-8 24 2" />
+        <circle cx="110" cy="78" r="40" />
+        <rect x="74" y="66" width="24" height="12" rx="2" fill="#7eb6ff" stroke="none" />
+        <rect x="122" y="66" width="24" height="12" rx="2" fill="#7eb6ff" stroke="none" />
+        <path d="M98 72h24" />
+        <path d="M108 86v10" />
+        <path d="M94 104c8 8 24 8 32 0" />
+        <path d="M110 118v24" />
+        <path d="M70 156h80l-8 92H78z" />
+        <text x="110" y="188" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Georgia, serif" font-size="16">nothing</text>
+        <text x="110" y="208" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Georgia, serif" font-size="16">is</text>
+        <text x="110" y="228" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Georgia, serif" font-size="16">everything</text>
+        <path d="M74 168l-48 36M146 168l48 36" />
+        <path d="M22 208l-8 8 8 8M194 208l8 8-8 8" />
+        <path d="M86 248v150M134 248v150" />
+        <path d="M78 300h28M114 300h28" />
+        <circle cx="110" cy="286" r="3" />
+        <path d="M62 398h48v22H62zM110 398h48v22h-48z" />
+      </svg>
+      <figcaption id="happy-line">Mr. Happy is on the drawn pose. MotionBricks is not playing.</figcaption>
+    `;
+    canvas.appendChild(happy);
+    let reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let speaking = false;
+    let speakTimer = 0;
+    function placeHappy(mode) {
+      const home = canvas.hidden ? panel : canvas;
+      if (happy.parentElement !== home) home.appendChild(happy);
+      happy.dataset.state = speaking ? "speaking" : mode === "command" ? "working" : "present";
+      const line = document.getElementById("happy-line");
+      if (happy.dataset.state === "speaking") {
+        line.textContent = `${document.getElementById("intent").value} Nothing is booked.`;
+      } else if (happy.dataset.state === "working") {
+        line.textContent = "Mr. Happy is on the task timeline. Nothing is booked.";
+      } else {
+        line.textContent = "Mr. Happy is on the drawn pose. MotionBricks is not playing.";
+      }
+    }
     function show(mode) {
       const preset = presets[mode];
       canvas.hidden = document.body.dataset.scene === "degraded";
       canvas.dataset.dolly = String(reduced ? false : preset.dolly);
       canvas.dataset.look = preset.look;
       panel.dataset.panel = preset.panel;
-      panel.textContent = copy[preset.panel];
+      panelCopy.textContent = copy[preset.panel];
       document.body.dataset.mode = mode;
+      placeHappy(mode);
     }
     for (const mode of Object.keys(presets)) {
       const button = document.createElement("button");
@@ -71,13 +127,22 @@
       document.body.dataset.scene = "degraded";
       show(document.body.dataset.mode || "travel");
     });
+    document.getElementById("intent").addEventListener("input", () => {
+      speaking = true;
+      show(document.body.dataset.mode || "travel");
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(() => {
+        speaking = false;
+        show(document.body.dataset.mode || "travel");
+      }, 1400);
+    });
     document.body.dataset.scene = "ready";
     show("travel");
     if (location.search.includes("autotest=1")) {
-      document.querySelector("button[type=button]:nth-of-type(1)");
       [...modes.children].find((node) => node.textContent === "finance").click();
       const financePanel = panel.dataset.panel;
       const financeHidden = canvas.hidden;
+      const happyPresent = document.getElementById("happy").dataset.state;
       document.getElementById("skip").click();
       document.body.dataset.autotest = [
         financePanel,
@@ -85,6 +150,8 @@
         panel.dataset.panel,
         String(canvas.hidden),
         document.getElementById("intent").value.length > 0,
+        happyPresent,
+        document.getElementById("happy").parentElement.id,
       ].join("|");
     }
   </script>
