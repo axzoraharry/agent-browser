@@ -85,6 +85,7 @@ These are budgets, not measured results.
 
 ## 6. Where the rest of the contract lives
 
+- The detailed product requirements, including the running prototype and the contract that is still ahead: `05-detailed-prd.md`
 - Intelligence, tools, and the state machine: `01-intelligence.md`
 - 3D shell and UI states: `02-world-engine.md`
 - HTTP and events: `03-api-and-events.md`
