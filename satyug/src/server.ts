@@ -2,6 +2,8 @@ import { createReadStream } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { connectFlyBrain } from "./flybrain.ts";
+import { history } from "./history.ts";
 import { approve, createSession, provide, reject, start, taskView, type Session } from "./orchestrator.ts";
 import { sampleUserId, sampleWorld } from "./sample.ts";
 import type { Task } from "./types.ts";
@@ -33,6 +35,10 @@ async function route(
   res: ServerResponse,
 ): Promise<void> {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+  if (req.method === "GET" && url.pathname === "/api/history") {
+    sendJson(res, 200, { entries: history });
+    return;
+  }
   if (req.method === "GET" && !url.pathname.startsWith("/api/")) {
     serveFile(url.pathname, res);
     return;
@@ -66,6 +72,11 @@ async function route(
     const task = reject(session, String(body.stepId ?? ""));
     setCurrent(task);
     sendJson(res, 200, snapshot(session, task));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/fly") {
+    const text = String(body.text ?? current()?.intent ?? "");
+    sendJson(res, 200, await connectFlyBrain(text));
     return;
   }
   sendJson(res, 404, { message: "No such session route." });

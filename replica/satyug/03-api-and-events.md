@@ -50,3 +50,18 @@ An event is not proof. The client renders the status from the row it fetches. Du
 | 422 unknown | a required fact is missing, such as dates |
 | 424 tool | a tool is not configured; the step is `unavailable` |
 | 502 chain | the watcher could not read a receipt; status stays `submitted` |
+
+## Local preview
+
+`node satyug/src/server.ts` is the in-memory session on port 8765. It is not the HTTPS API above and it does not check a signed-in user.
+
+| method path | does |
+| --- | --- |
+| POST /api/session/intent | start a trip from the sample villas |
+| POST /api/session/facts | fill missing dates, party size, or budget |
+| POST /api/session/approve | run one approved step |
+| POST /api/session/reject | skip that step |
+| POST /api/fly | call jppaquet/flybrain on port 9000 |
+| GET /api/history | the trip, the drawn mark, and the external repos |
+
+A fly call never writes a stay. If that process is down, the answer is `unavailable` and the connectome is not downloaded.

@@ -37,6 +37,7 @@
     <label for="intent">What should Mr. Happy do?</label>
     <input id="intent" value="Plan a private villa in Goa for friends, budget 30000 INR" />
     <button id="send" type="button">Send</button>
+    <button id="fly" type="button">Fly brain</button>
     <button id="skip" type="button">Skip 3D</button>
   </header>
   <div class="modes" id="modes"></div>
@@ -260,6 +261,20 @@
       await sessionPost("/api/session/intent", { text });
     }
     document.getElementById("send").addEventListener("click", () => sendIntent());
+    document.getElementById("fly").addEventListener("click", async () => {
+      const response = await fetch("/api/fly", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: document.getElementById("intent").value }),
+      });
+      const data = await response.json();
+      const line = document.getElementById("happy-line");
+      line.textContent = data.sentence;
+      const host = document.getElementById("task");
+      const note = document.createElement("p");
+      note.textContent = `${data.repo} ${data.status}. Stimulus ${data.event}. Physics ${data.physics} is not loaded.`;
+      host.appendChild(note);
+    });
     document.getElementById("intent").addEventListener("keydown", (event) => {
       if (event.key === "Enter") sendIntent();
     });

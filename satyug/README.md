@@ -14,6 +14,13 @@ Stage B is the shell in `src/world.ts`. Mode switches use a cached camera preset
 
 The preview at `src/server.ts` uses this same session. Send an intent, then the missing facts. A stay row appears only after Approve. Payment stays unpaid.
 
+Fly brain is a separate MIT server, [jppaquet/flybrain](https://github.com/jppaquet/flybrain). This backend calls `POST /api/live/start` and `POST /api/live/event` on `FLYBRAIN_URL` (default `http://127.0.0.1:9000`). A Goa intent sends `wind`. An intent that says game, drive, kart, or Horizon also asks that server for the kart world. Jolt Physics and the rest of the AAA shelf are named and not cloned. `GET /api/history` lists the trip, the drawn mark, MotionBricks, Sculta, the fly, the shelf, the shell tracker, Junkyard Jumbotron, and the phone-node repo.
+
+```bash
+# in a clone of jppaquet/flybrain, not in this repo
+./run.sh --port 9000
+```
+
 ```bash
 node satyug/src/server.ts
 node --test satyug/test/stage-b.test.ts satyug/test/stage-live.test.ts
