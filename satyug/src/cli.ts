@@ -1,36 +1,9 @@
 import { approve, createSession, provide, start, taskView } from "./orchestrator.ts";
-import type { World } from "./types.ts";
+import { sampleUserId, sampleWorld } from "./sample.ts";
 
-const world: World = {
-  villas: [
-    {
-      id: "villa-1",
-      code: "SV-GOA-0108",
-      title: "Coast house",
-      capacity: 6,
-      areaLabel: "North Goa",
-      nightlyPriceCents: 800_000,
-      currency: "inr",
-      rules: "Address stays off this row.",
-    },
-  ],
-  experiences: [
-    {
-      id: "event-1",
-      title: "Beach morning",
-      status: "published",
-      priceCents: 200_000,
-      capacity: 20,
-      areaLabel: "Goa",
-    },
-  ],
-  stays: [],
-  payments: [],
-};
-
-const session = createSession(world);
+const session = createSession(sampleWorld);
 const said = process.argv.slice(2).join(" ") || "Plan a private villa in Goa for friends, budget 30000 INR";
-let task = start(session, "host-1", said);
+let task = start(session, sampleUserId, said);
 if (task.status === "context_resolved" && process.env.SATYUG_FACTS) {
   task = provide(session, task.id, process.env.SATYUG_FACTS);
 }

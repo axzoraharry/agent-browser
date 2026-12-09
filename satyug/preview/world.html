@@ -15,22 +15,28 @@
     #canvas[hidden] { display: none; }
     #panel { margin: 16px 16px 16px 0; background: var(--color-surface); border-radius: 20px; padding: 16px; }
     .modes { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 16px; }
-    #happy { position: absolute; left: 42%; bottom: 12px; width: 220px; text-align: center; }
-    #canvas[data-look="plaza"] #happy { left: 58%; }
-    #canvas[data-look="back"] #happy { left: 28%; }
-    #panel #happy { position: static; width: 160px; margin: 16px auto 0; }
-    #happy svg { width: 100%; height: auto; transform-origin: 50% 100%; animation: sway 3.2s ease-in-out infinite; }
-    #happy[data-state="speaking"] svg { animation-duration: 0.6s; }
-    #happy[data-state="working"] svg { animation: none; }
-    #happy-line { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+    #tracks { position: absolute; inset: 0; pointer-events: none; }
+    .box { position: absolute; border: 2px solid #d6ff4a; color: #d6ff4a; font-size: 12px; line-height: 1; }
+    .box span { position: absolute; top: -16px; left: 0; background: #102033; padding: 2px 4px; }
+    #happy { position: absolute; bottom: 28px; width: 230px; text-align: center; transition: left 0.7s ease; }
+    #panel #happy { position: static; width: 170px; margin: 16px auto 0; transition: none; }
+    #happy svg { width: 100%; height: auto; transform-origin: 50% 92%; }
+    #happy[data-state="present"] svg { animation: sway 3.4s ease-in-out infinite; }
+    #happy[data-state="speaking"] svg { animation: sway 0.55s ease-in-out infinite; }
+    #happy[data-state="walking"] .legs { animation: step 0.35s ease-in-out infinite; transform-origin: 130px 300px; }
+    #happy-line, #track-list { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
     @keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
-    @media (prefers-reduced-motion: reduce) { #happy svg { animation: none; } }
+    @keyframes step { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      #happy, #happy svg, #happy .legs { animation: none; transition: none; }
+    }
   </style>
 </head>
 <body>
   <header>
     <label for="intent">What should Mr. Happy do?</label>
-    <input id="intent" value="Plan a Goa evening under a budget" />
+    <input id="intent" value="Plan a private villa in Goa for friends, budget 30000 INR" />
+    <button id="send" type="button">Send</button>
     <button id="skip" type="button">Skip 3D</button>
   </header>
   <div class="modes" id="modes"></div>
@@ -38,17 +44,19 @@
     <div id="canvas" role="img" aria-hidden="true"></div>
     <section id="panel" aria-live="polite">
       <p id="panel-copy"></p>
+      <div id="task"></div>
+      <p id="track-list"></p>
     </section>
   </div>
   <script>
     const presets = {
-      travel: { panel: "villas", dolly: true, look: "coast" },
-      event: { panel: "events", dolly: true, look: "plaza" },
-      finance: { panel: "payments", dolly: false, look: "back" },
-      safety: { panel: "incidents", dolly: false, look: "overview" },
-      command: { panel: "tasks", dolly: false, look: "back" },
-      creation: { panel: "jobs", dolly: true, look: "stage" },
-      governance: { panel: "issues", dolly: false, look: "hall" },
+      travel: { panel: "villas", look: "coast", spot: "34%" },
+      event: { panel: "events", look: "plaza", spot: "62%" },
+      finance: { panel: "payments", look: "back", spot: "22%" },
+      safety: { panel: "incidents", look: "overview", spot: "48%" },
+      command: { panel: "tasks", look: "back", spot: "26%" },
+      creation: { panel: "jobs", look: "stage", spot: "54%" },
+      governance: { panel: "issues", look: "hall", spot: "40%" },
     };
     const copy = {
       villas: "Villa cards show area, capacity, and price. No street address.",
@@ -63,53 +71,109 @@
     const canvas = document.getElementById("canvas");
     const panel = document.getElementById("panel");
     const panelCopy = document.getElementById("panel-copy");
+    const trackList = document.getElementById("track-list");
+    const tracks = document.createElement("div");
+    tracks.id = "tracks";
+    canvas.appendChild(tracks);
     const happy = document.createElement("figure");
     happy.id = "happy";
     happy.dataset.state = "present";
     happy.innerHTML = `
-      <svg viewBox="0 0 220 460" fill="none" stroke="#7eb6ff" stroke-width="4" stroke-linecap="round" aria-hidden="true">
-        <path d="M78 28c8-14 18-16 24-8M104 18c6-16 20-18 28-6M132 24c10-12 22-8 24 2" />
-        <circle cx="110" cy="78" r="40" />
-        <rect x="74" y="66" width="24" height="12" rx="2" fill="#7eb6ff" stroke="none" />
-        <rect x="122" y="66" width="24" height="12" rx="2" fill="#7eb6ff" stroke="none" />
-        <path d="M98 72h24" />
-        <path d="M108 86v10" />
-        <path d="M94 104c8 8 24 8 32 0" />
-        <path d="M110 118v24" />
-        <path d="M70 156h80l-8 92H78z" />
-        <text x="110" y="188" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Georgia, serif" font-size="16">nothing</text>
-        <text x="110" y="208" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Georgia, serif" font-size="16">is</text>
-        <text x="110" y="228" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Georgia, serif" font-size="16">everything</text>
-        <path d="M74 168l-48 36M146 168l48 36" />
-        <path d="M22 208l-8 8 8 8M194 208l8 8-8 8" />
-        <path d="M86 248v150M134 248v150" />
-        <path d="M78 300h28M114 300h28" />
-        <circle cx="110" cy="286" r="3" />
-        <path d="M62 398h48v22H62zM110 398h48v22h-48z" />
+      <svg viewBox="0 0 260 540" fill="none" stroke="#7eb6ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M92 36c8-18 16-22 22-10M108 28c10-20 24-22 30-8M128 24c12-16 28-14 34 0M150 30c8-10 20-8 26 4" />
+        <path d="M78 78c0-28 18-48 52-48s52 20 52 48v18c0 26-20 46-52 46s-52-20-52-46z" />
+        <rect x="96" y="78" width="28" height="14" rx="2" fill="#7eb6ff" stroke="none" />
+        <rect x="138" y="76" width="28" height="14" rx="2" fill="#7eb6ff" stroke="none" />
+        <path d="M124 84h14" />
+        <path d="M126 100c2 6 6 8 8 2" />
+        <path d="M114 118c8 7 22 7 30 0" />
+        <path d="M118 142h24l6 28h-36z" />
+        <path d="M78 188c18-16 86-16 104 0l22 28-28 10-8-16H92l-8 16-28-10z" />
+        <path d="M70 214l-46 28M190 214l46 28" />
+        <path d="M20 246l-8 6 10 4M240 246l8 6-10 4M16 252l8 10M248 252l-8 10" />
+        <text x="130" y="214" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Segoe Script, cursive" font-size="20">nothing</text>
+        <text x="130" y="236" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Segoe Script, cursive" font-size="18">is</text>
+        <text x="130" y="262" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Segoe Script, cursive" font-size="20">everything</text>
+        <g class="legs">
+          <path d="M96 276h68v18H96z" />
+          <circle cx="130" cy="308" r="4" fill="#7eb6ff" stroke="none" />
+          <path d="M104 312c8 10 14 10 18 0M140 312c8 10 14 10 18 0" />
+          <path d="M100 276v214M160 276v214M100 490h60" />
+          <path d="M86 492c0-16 16-28 28-18 8 8 18 8 26 0 12-12 28 2 28 18v16H86z" />
+          <path d="M146 492c0-16 16-28 28-18 8 8 18 8 26 0 12-12 28 2 28 18v16H146z" />
+          <path d="M108 508h16M168 508h16" />
+        </g>
       </svg>
       <figcaption id="happy-line">Mr. Happy is on the drawn pose. MotionBricks is not playing.</figcaption>
     `;
     canvas.appendChild(happy);
     let reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let speaking = false;
+    let walking = false;
     let speakTimer = 0;
+    let walkTimer = 0;
+    let marker = null;
+    let taskView = null;
+    function trackPerson(mark) {
+      return { label: "person", source: "shell", confidence: 0.91, x: mark.x, y: mark.y, w: mark.w, h: mark.h };
+    }
+    function trackMarker(point) {
+      return { label: "marker", source: "shell", confidence: 1, x: point.x - 18, y: point.y - 18, w: 36, h: 36 };
+    }
+    function paintTracks() {
+      const rows = [];
+      tracks.replaceChildren();
+      if (!canvas.hidden) {
+        const scene = canvas.getBoundingClientRect();
+        const body = happy.querySelector("svg").getBoundingClientRect();
+        const person = trackPerson({
+          x: body.left - scene.left,
+          y: body.top - scene.top,
+          w: body.width,
+          h: Math.max(40, body.height - 28),
+        });
+        rows.push(person);
+        if (marker) rows.push(trackMarker(marker));
+        for (const row of rows) {
+          const box = document.createElement("div");
+          box.className = "box";
+          box.style.left = `${row.x}px`;
+          box.style.top = `${row.y}px`;
+          box.style.width = `${row.w}px`;
+          box.style.height = `${row.h}px`;
+          box.innerHTML = `<span>${row.label} ${row.confidence.toFixed(2)} ${row.source}</span>`;
+          tracks.appendChild(box);
+        }
+      }
+      trackList.textContent = rows.length
+        ? `Still camera. ${rows.map((row) => `${row.label} ${row.confidence.toFixed(2)} ${row.source}`).join(". ")}. This is not YOLO.`
+        : "Still camera. The tracker is off while 3D is skipped. This is not YOLO.";
+    }
     function placeHappy(mode) {
       const home = canvas.hidden ? panel : canvas;
       if (happy.parentElement !== home) home.appendChild(happy);
-      happy.dataset.state = speaking ? "speaking" : mode === "command" ? "working" : "present";
+      happy.style.left = canvas.hidden ? "" : presets[mode].spot;
+      const taskState = taskView?.status === "context_resolved" ? "speaking" : taskView?.status === "awaiting_approval" ? "working" : null;
+      happy.dataset.state = speaking ? "speaking" : walking ? "walking" : taskState || (mode === "command" ? "working" : "present");
       const line = document.getElementById("happy-line");
-      if (happy.dataset.state === "speaking") {
+      if (taskView && taskView.message) {
+        line.textContent = taskView.message;
+      } else if (happy.dataset.state === "speaking") {
         line.textContent = `${document.getElementById("intent").value} Nothing is booked.`;
       } else if (happy.dataset.state === "working") {
         line.textContent = "Mr. Happy is on the task timeline. Nothing is booked.";
+      } else if (happy.dataset.state === "walking") {
+        line.textContent = "Mr. Happy is walking the drawn pose to the next marker. MotionBricks is not playing.";
       } else {
         line.textContent = "Mr. Happy is on the drawn pose. MotionBricks is not playing.";
       }
+      paintTracks();
     }
     function show(mode) {
       const preset = presets[mode];
       canvas.hidden = document.body.dataset.scene === "degraded";
-      canvas.dataset.dolly = String(reduced ? false : preset.dolly);
+      canvas.dataset.dolly = "false";
+      canvas.dataset.camera = "static";
       canvas.dataset.look = preset.look;
       panel.dataset.panel = preset.panel;
       panelCopy.textContent = copy[preset.panel];
@@ -120,11 +184,88 @@
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = mode;
-      button.addEventListener("click", () => show(mode));
+      button.addEventListener("click", () => {
+        if (!reduced && document.body.dataset.mode && document.body.dataset.mode !== mode) {
+          walking = true;
+          clearTimeout(walkTimer);
+          walkTimer = setTimeout(() => {
+            walking = false;
+            show(document.body.dataset.mode || mode);
+          }, 700);
+        }
+        show(mode);
+      });
       modes.appendChild(button);
     }
+    canvas.addEventListener("pointermove", (event) => {
+      const scene = canvas.getBoundingClientRect();
+      marker = { x: event.clientX - scene.left, y: event.clientY - scene.top };
+      const center = happy.offsetLeft + happy.offsetWidth / 2;
+      const turn = Math.max(-8, Math.min(8, (marker.x - center) / 18));
+      happy.style.rotate = reduced ? "0deg" : `${turn}deg`;
+      paintTracks();
+    });
+    function renderTask(data) {
+      taskView = data;
+      const host = document.getElementById("task");
+      host.replaceChildren();
+      if (!data) return;
+      for (const step of data.steps || []) {
+        const row = document.createElement("p");
+        row.textContent = `${step.position}. ${step.tool} ${step.status}`;
+        host.appendChild(row);
+      }
+      for (const approval of (data.approvals || []).filter((row) => !row.decision)) {
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.textContent = `Approve: ${approval.summary}`;
+        approve.addEventListener("click", () => sessionPost("/api/session/approve", { stepId: approval.stepId }));
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.textContent = "Reject";
+        reject.addEventListener("click", () => sessionPost("/api/session/reject", { stepId: approval.stepId }));
+        host.appendChild(approve);
+        host.appendChild(reject);
+      }
+      for (const stay of data.stays || []) {
+        const row = document.createElement("p");
+        row.textContent = `Stay ${stay.id} is ${stay.status}. Payment is not paid.`;
+        host.appendChild(row);
+      }
+      placeHappy(document.body.dataset.mode || "travel");
+    }
+    async function sessionPost(path, body) {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        taskView = { message: data.message || "The session refused that.", steps: [], approvals: [], stays: [] };
+        placeHappy(document.body.dataset.mode || "travel");
+        return data;
+      }
+      if (data.status === "context_resolved") happy.dataset.state = "speaking";
+      if (data.status === "awaiting_approval") happy.dataset.state = "working";
+      renderTask(data);
+      return data;
+    }
+    async function sendIntent() {
+      const text = document.getElementById("intent").value;
+      if (taskView && taskView.status === "context_resolved") {
+        await sessionPost("/api/session/facts", { taskId: taskView.taskId, text });
+        return;
+      }
+      await sessionPost("/api/session/intent", { text });
+    }
+    document.getElementById("send").addEventListener("click", () => sendIntent());
+    document.getElementById("intent").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") sendIntent();
+    });
     document.getElementById("skip").addEventListener("click", () => {
       document.body.dataset.scene = "degraded";
+      marker = null;
       show(document.body.dataset.mode || "travel");
     });
     document.getElementById("intent").addEventListener("input", () => {
@@ -138,6 +279,7 @@
     });
     document.body.dataset.scene = "ready";
     show("travel");
+    if (!reduced) requestAnimationFrame(function frame() { paintTracks(); requestAnimationFrame(frame); });
     if (location.search.includes("autotest=1")) {
       [...modes.children].find((node) => node.textContent === "finance").click();
       const financePanel = panel.dataset.panel;
@@ -152,6 +294,7 @@
         document.getElementById("intent").value.length > 0,
         happyPresent,
         document.getElementById("happy").parentElement.id,
+        canvas.dataset.camera,
       ].join("|");
     }
   </script>

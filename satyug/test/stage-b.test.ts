@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { buildSolid, scultaCommand } from "../src/geometry.ts";
+import { trackMarker, trackPerson } from "../src/track.ts";
 import { requestMotion, runMotion } from "../src/motion.ts";
 import { createShell, finishGeneration, preferReducedMotion, queueGeneration, skip3d, switchMode } from "../src/world.ts";
 
@@ -65,6 +66,18 @@ test("the live mark is the drawn Mr. Happy", () => {
   assert.match(html, /nothing/);
   assert.match(html, /everything/);
   assert.match(html, /drawn pose/);
+  assert.match(html, /not YOLO/);
+});
+
+test("the tracker follows the drawn mark and does not claim YOLO", () => {
+  const person = trackPerson({ x: 10, y: 20, w: 80, h: 160 });
+  const marker = trackMarker({ x: 40, y: 50 });
+  assert.equal(person.label, "person");
+  assert.equal(person.source, "shell");
+  assert.equal(person.x, 10);
+  assert.equal(marker.label, "marker");
+  assert.equal(marker.source, "shell");
+  assert.equal(marker.x, 22);
 });
 
 test("a missing Sculta binary keeps the previous mesh", () => {
