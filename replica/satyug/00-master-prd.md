@@ -61,7 +61,7 @@ One shell, seven modes. Navigation, identity, and the approval gate stay the sam
 
 Stage A, intelligence foundation. Pass when a task moves through the state machine in `01-intelligence.md`, a missing tool becomes `unavailable` with a sentence to the user, and a consequential step cannot run without an `approvals` row.
 
-Stage B, immersive shell. Pass when a mode switch paints a cached scene or a flat fallback within the interaction budget in `02-world-engine.md`, and a generation job is labeled generated.
+Stage B, immersive shell. Pass when a mode switch paints a cached scene or a flat fallback within the interaction budget in `02-world-engine.md`, and a generation job is labeled generated. Character motion is a MotionBricks transition between poses the world placed. New solids come from a separate Sculta process in strict mode, not from copied Sculta source.
 
 Stage C, Goa inventory. Pass when villa search uses real rows, the public view has no address column, and two overlapping stays on one villa fail `villa_stays_no_overlap`.
 

@@ -25,6 +25,16 @@ Skip 3D is the first focusable control after the intent bar. The canvas is `aria
 
 A simple avatar or mark in the scene. Speaking maps to a talking state. Working maps to the task timeline, not to a fake progress spinner with no step behind it. Confirming maps to the row that was verified. There is no gesture that bypasses the approval sheet.
 
+Motion for that avatar comes from [MotionBricks](https://github.com/NVlabs/motionbricks) (NVIDIA, SIGGRAPH 2026). The runtime fills the motion between four recent poses and one to four target poses, about 0.6 to 1.9 seconds at 30 Hz, then chains the next clip from the last four poses it actually played. The world places the targets. The model does not read a text prompt or the scene mesh. Sitting, walking, and stepping up to a villa marker are Smart Primitives: target poses the app snaps together, not a library of 15,000 hand-authored clips. That 15,000-animation figure is a cited size of one older hand-built game graph. Satyug does not ship those clips, those states, or that game's motion.
+
+Source in that repository is Apache-2.0. Its docs, skills, and assets are CC-BY-4.0. Weights stay outside this repo until the model card for the chosen checkpoint is accepted. Generated motion is not a claim that a physical robot can run it.
+
+## Geometry
+
+Authored props and villa markers are meshes. When Mr. Happy must build a new solid (a table, a sign, a stage block), that job goes to [Sculta](https://github.com/wrong-nebula/sculta) as a separate process: `sculta eval --strict`, then a glTF the world loads. Strict mode keeps the solid watertight. The public view of a villa still has no street address, and a generated prop is still a `generation_jobs` row labeled generated.
+
+Sculta is GPL-3.0-or-later. Its source is not copied into this Apache-2.0 repository. The app talks to the binary or its MCP server. Shipping them as one program needs a license review before release. A failed strict check leaves the previous mesh on screen and marks the job `failed`.
+
 ## Panels by mode
 
 Travel: villa cards from `villas_public`. Event: event cards from published experiences. Finance: the payment request fields in full contrast, not inside the 3D scene. Safety: verified incidents only. Command: the task timeline. Creation: job status. Governance: issue status, only if a connected office exists.
