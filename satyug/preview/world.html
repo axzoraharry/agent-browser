@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Satyug world shell</title>
+  <link rel="stylesheet" href="../../replica/design/tokens.css" />
+  <style>
+    body { margin: 0; background: var(--color-bg); color: var(--color-text); font-family: var(--font-sans); }
+    header { display: flex; gap: 8px; align-items: center; height: 64px; padding: 0 16px; }
+    #intent { flex: 1; min-height: 40px; background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-input); border-radius: 12px; padding: 0 12px; }
+    button { min-height: 40px; border-radius: 12px; border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); padding: 0 12px; }
+    button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+    #stage { display: grid; grid-template-columns: 1fr 320px; min-height: calc(100vh - 120px); }
+    #canvas { position: relative; margin: 16px; border-radius: 20px; background: #16324a; min-height: 640px; overflow: hidden; }
+    #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #hud { position: absolute; left: 16px; right: 16px; top: 16px; z-index: 3; display: flex; flex-direction: column; gap: 8px; }
+    #hud p { margin: 0; background: #102033; color: #f4f7fb; padding: 8px 10px; border-radius: 12px; }
+    #bar { height: 8px; background: #102033; border-radius: 8px; overflow: hidden; }
+    #bar span { display: block; height: 100%; width: 0; background: #d6ff4a; }
+    #letters { display: flex; flex-wrap: wrap; gap: 8px; }
+    #play { align-self: flex-start; background: #d6ff4a; color: #102033; font-weight: 700; }
+    #canvas[hidden] { display: none; }
+    #panel { margin: 16px 16px 16px 0; background: var(--color-surface); border-radius: 20px; padding: 16px; overflow-wrap: anywhere; }
+    .modes { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 16px; }
+    #tracks { position: absolute; inset: 0; pointer-events: none; }
+    .box { position: absolute; border: 2px solid #d6ff4a; color: #d6ff4a; font-size: 12px; line-height: 1; }
+    .box span { position: absolute; top: -16px; left: 0; background: #102033; padding: 2px 4px; }
+    #happy { position: absolute; bottom: 28px; width: 230px; text-align: center; transition: left 0.7s ease; }
+    #panel #happy { position: static; width: 170px; margin: 16px auto 0; transition: none; }
+    #happy svg { width: 100%; height: auto; transform-origin: 50% 92%; }
+    #happy[data-state="present"] svg { animation: sway 3.4s ease-in-out infinite; }
+    #happy[data-state="speaking"] svg { animation: sway 0.55s ease-in-out infinite; }
+    #happy[data-state="walking"] .legs { animation: step 0.35s ease-in-out infinite; transform-origin: 130px 300px; }
+    #happy-line, #track-list { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+    @keyframes sway { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(2deg); } }
+    @keyframes step { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      #happy, #happy svg, #happy .legs { animation: none; transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <label for="intent">What should Mr. Happy do?</label>
+    <input id="intent" value="Plan a private villa in Goa for friends, budget 30000 INR" />
+    <button id="send" type="button">Send</button>
+    <button id="fly" type="button">Fly brain</button>
+    <button id="approach" type="button">Walk to the door</button>
+    <button id="skip" type="button">Skip 3D</button>
+  </header>
+  <div class="modes" id="modes"></div>
+  <div id="stage">
+    <div id="canvas" role="img" aria-hidden="true"></div>
+    <section id="panel" aria-live="polite">
+      <p id="panel-copy"></p>
+      <p id="mission-status">Zindagi mein mission. Nothing is paid.</p>
+      <p>
+        <input id="player-name" value="Jahan" aria-label="Player name" />
+        <input id="team-name" value="Coast" aria-label="Team name" />
+      </p>
+      <p id="mission-board"></p>
+      <div id="task"></div>
+      <p id="track-list"></p>
+    </section>
+  </div>
+  <script>
+    const presets = {
+      travel: { panel: "villas", look: "coast", spot: "34%" },
+      event: { panel: "events", look: "plaza", spot: "62%" },
+      finance: { panel: "payments", look: "back", spot: "22%" },
+      safety: { panel: "incidents", look: "overview", spot: "48%" },
+      command: { panel: "tasks", look: "back", spot: "26%" },
+      creation: { panel: "jobs", look: "stage", spot: "54%" },
+      governance: { panel: "issues", look: "hall", spot: "40%" },
+    };
+    const copy = {
+      villas: "Villa cards show area, capacity, and price. No street address.",
+      events: "Published events only.",
+      payments: "HAPPY on BNB Chain (56) to 0x7195A10E13066DAEC761DE8111E2b8DDc667a843. Nothing is paid here.",
+      incidents: "Verified incidents only. This does not call emergency services.",
+      tasks: "Task steps and approvals.",
+      jobs: "Generated pictures are labeled generated.",
+      issues: "Issue status only when an office is connected.",
+    };
+    const modes = document.getElementById("modes");
+    const canvas = document.getElementById("canvas");
+    const panel = document.getElementById("panel");
+    const panelCopy = document.getElementById("panel-copy");
+    const trackList = document.getElementById("track-list");
+    const hud = document.createElement("div");
+    hud.id = "hud";
+    hud.innerHTML = `<div id="bar" aria-hidden="true"><span id="bar-fill"></span></div><p id="objective">Zindagi mein mission.</p><div id="letters"></div><button id="play" type="button">Play</button>`;
+    canvas.appendChild(hud);
+    const map = document.createElement("canvas");
+    map.id = "map";
+    canvas.appendChild(map);
+    const tracks = document.createElement("div");
+    tracks.id = "tracks";
+    canvas.appendChild(tracks);
+    const happy = document.createElement("figure");
+    happy.id = "happy";
+    happy.dataset.state = "present";
+    happy.innerHTML = `
+      <svg viewBox="0 0 260 540" fill="none" stroke="#7eb6ff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M92 36c8-18 16-22 22-10M108 28c10-20 24-22 30-8M128 24c12-16 28-14 34 0M150 30c8-10 20-8 26 4" />
+        <path d="M78 78c0-28 18-48 52-48s52 20 52 48v18c0 26-20 46-52 46s-52-20-52-46z" />
+        <rect x="96" y="78" width="28" height="14" rx="2" fill="#7eb6ff" stroke="none" />
+        <rect x="138" y="76" width="28" height="14" rx="2" fill="#7eb6ff" stroke="none" />
+        <path d="M124 84h14" />
+        <path d="M126 100c2 6 6 8 8 2" />
+        <path d="M114 118c8 7 22 7 30 0" />
+        <path d="M118 142h24l6 28h-36z" />
+        <path d="M78 188c18-16 86-16 104 0l22 28-28 10-8-16H92l-8 16-28-10z" />
+        <path d="M70 214l-46 28M190 214l46 28" />
+        <path d="M20 246l-8 6 10 4M240 246l8 6-10 4M16 252l8 10M248 252l-8 10" />
+        <text x="130" y="214" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Segoe Script, cursive" font-size="20">nothing</text>
+        <text x="130" y="236" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Segoe Script, cursive" font-size="18">is</text>
+        <text x="130" y="262" text-anchor="middle" fill="#7eb6ff" stroke="none" font-family="Segoe Script, cursive" font-size="20">everything</text>
+        <g class="legs">
+          <path d="M96 276h68v18H96z" />
+          <circle cx="130" cy="308" r="4" fill="#7eb6ff" stroke="none" />
+          <path d="M104 312c8 10 14 10 18 0M140 312c8 10 14 10 18 0" />
+          <path d="M100 276v214M160 276v214M100 490h60" />
+          <path d="M86 492c0-16 16-28 28-18 8 8 18 8 26 0 12-12 28 2 28 18v16H86z" />
+          <path d="M146 492c0-16 16-28 28-18 8 8 18 8 26 0 12-12 28 2 28 18v16H146z" />
+          <path d="M108 508h16M168 508h16" />
+        </g>
+      </svg>
+      <figcaption id="happy-line">Mr. Happy is on the drawn pose. MotionBricks is not playing.</figcaption>
+    `;
+    canvas.appendChild(happy);
+    let reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let speaking = false;
+    let walking = false;
+    let speakTimer = 0;
+    let walkTimer = 0;
+    let marker = null;
+    let taskView = null;
+    let coast = null;
+    let mission = null;
+    let coastBusy = false;
+    let wantApproach = false;
+    let wantGoto = "";
+    let pendingAct = "";
+    const picked = [];
+    const tiles = ["G", "O", "A", "Y", "U", "T", "S", "A", "G"];
+    let coastClock = performance.now();
+    const held = new Set();
+    function trackPerson(mark) {
+      return { label: "person", source: "shell", confidence: 0.91, x: mark.x, y: mark.y, w: mark.w, h: mark.h };
+    }
+    function trackMarker(point) {
+      return { label: "marker", source: "shell", confidence: 1, x: point.x - 18, y: point.y - 18, w: 36, h: 36 };
+    }
+    function paintTracks() {
+      const rows = [];
+      tracks.replaceChildren();
+      if (!canvas.hidden) {
+        const scene = canvas.getBoundingClientRect();
+        const body = happy.querySelector("svg").getBoundingClientRect();
+        const person = trackPerson({
+          x: body.left - scene.left,
+          y: body.top - scene.top,
+          w: body.width,
+          h: Math.max(40, body.height - 28),
+        });
+        rows.push(person);
+        if (marker) rows.push(trackMarker(marker));
+        for (const row of rows) {
+          const box = document.createElement("div");
+          box.className = "box";
+          box.style.left = `${row.x}px`;
+          box.style.top = `${row.y}px`;
+          box.style.width = `${row.w}px`;
+          box.style.height = `${row.h}px`;
+          box.innerHTML = `<span>${row.label} ${row.confidence.toFixed(2)} ${row.source}</span>`;
+          tracks.appendChild(box);
+        }
+      }
+      trackList.textContent = rows.length
+        ? `Still camera. ${rows.map((row) => `${row.label} ${row.confidence.toFixed(2)} ${row.source}`).join(". ")}. This is not YOLO.`
+        : "Still camera. The tracker is off while 3D is skipped. This is not YOLO.";
+    }
+    function placeHappy(mode) {
+      const home = canvas.hidden ? panel : canvas;
+      if (happy.parentElement !== home) home.appendChild(happy);
+      const onMap = !canvas.hidden && coast;
+      happy.style.width = onMap ? "108px" : "";
+      happy.style.bottom = onMap ? "auto" : "";
+      if (onMap) {
+        const rect = canvas.getBoundingClientRect();
+        const point = project(coast.x, coast.z, rect.width, rect.height);
+        happy.style.left = `${point.px - 54}px`;
+        happy.style.top = `${point.py - 150}px`;
+      } else {
+        happy.style.top = "";
+        happy.style.left = canvas.hidden ? "" : presets[mode].spot;
+      }
+      const taskState = taskView?.status === "context_resolved" ? "speaking" : taskView?.status === "awaiting_approval" ? "working" : null;
+      const movingNow = held.size > 0 || Boolean(coast && coast.walking);
+      happy.dataset.state = speaking ? "speaking" : movingNow ? "walking" : walking ? "walking" : taskState || (mode === "command" ? "working" : "present");
+      const line = document.getElementById("happy-line");
+      if (speaking) {
+        line.textContent = `${document.getElementById("intent").value} Nothing is booked.`;
+      } else if (coast && coast.sentence) {
+        line.textContent = coast.sentence;
+      } else if (taskView && taskView.message) {
+        line.textContent = taskView.message;
+      } else if (happy.dataset.state === "speaking") {
+        line.textContent = `${document.getElementById("intent").value} Nothing is booked.`;
+      } else if (happy.dataset.state === "working") {
+        line.textContent = "Mr. Happy is on the task timeline. Nothing is booked.";
+      } else if (happy.dataset.state === "walking") {
+        line.textContent = "Mr. Happy is walking the drawn pose to the next marker. MotionBricks is not playing.";
+      } else {
+        line.textContent = "Mr. Happy is on the drawn pose. MotionBricks is not playing.";
+      }
+      paintTracks();
+    }
+    function project(x, z, width, height) {
+      return { px: (x / 48) * width, py: height - (z / 36) * height };
+    }
+    function worldRect(x0, z0, x1, z1, width, height) {
+      const top = project(x0, z1, width, height);
+      const bottom = project(x1, z0, width, height);
+      return { x: top.px, y: top.py, w: bottom.px - top.px, h: bottom.py - top.py };
+    }
+    function drawMap() {
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width < 2 || rect.height < 2) return;
+      const ratio = window.devicePixelRatio || 1;
+      map.width = Math.round(rect.width * ratio);
+      map.height = Math.round(rect.height * ratio);
+      const ctx = map.getContext("2d");
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const width = rect.width;
+      const height = rect.height;
+      ctx.fillStyle = "#1c4c6e";
+      ctx.fillRect(0, 0, width, height);
+      const sand = worldRect(0, 7, 48, 14, width, height);
+      ctx.fillStyle = "#c4a574";
+      ctx.fillRect(sand.x, sand.y, sand.w, sand.h);
+      const ground = worldRect(0, 14, 48, 36, width, height);
+      ctx.fillStyle = "#3d5c45";
+      ctx.fillRect(ground.x, ground.y, ground.w, ground.h);
+      const lane = worldRect(22.2, 7, 25.8, 18, width, height);
+      ctx.fillStyle = "#e6d3a3";
+      ctx.fillRect(lane.x, lane.y, lane.w, lane.h);
+      const house = worldRect(16, 18.5, 32, 30, width, height);
+      ctx.fillStyle = "#243044";
+      ctx.fillRect(house.x, house.y, house.w, house.h);
+      const door = worldRect(22.4, 17.7, 25.6, 18.6, width, height);
+      ctx.fillStyle = coast && coast.doorOpen ? "#d6ff4a" : "#8a5a44";
+      ctx.fillRect(door.x, door.y, door.w, door.h);
+      const eventMark = project(34, 9, width, height);
+      ctx.fillStyle = "#f2d38a";
+      ctx.beginPath();
+      ctx.arc(eventMark.px, eventMark.py, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f4f7fb";
+      ctx.font = "14px sans-serif";
+      ctx.fillText("Coast house", house.x + 10, house.y + 28);
+      ctx.fillText("Beach morning", eventMark.px + 12, eventMark.py + 4);
+      const missionPins = (mission && mission.pins) || [];
+      for (const pin of missionPins) {
+        const point = project(pin.x, pin.z, width, height);
+        ctx.beginPath();
+        ctx.fillStyle = pin.id === "search" ? "#d6ff4a" : pin.id === "puzzle" ? "#7eb6ff" : pin.id === "course" ? "#ffb020" : "#ff5a36";
+        ctx.arc(point.px, point.py, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f4f7fb";
+        ctx.fillText(pin.title, point.px + 10, point.py - 8);
+      }
+    }
+    async function pushCoast(extra) {
+      if (extra && extra.approach) wantApproach = true;
+      if (extra && extra.goto) wantGoto = extra.goto;
+      if (coastBusy) return;
+      coastBusy = true;
+      const approach = wantApproach;
+      const goto = wantGoto;
+      wantApproach = false;
+      wantGoto = "";
+      const now = performance.now();
+      const dt = Math.min(0.12, Math.max(0.016, (now - coastClock) / 1000));
+      coastClock = now;
+      let moveX = 0;
+      let moveZ = 0;
+      if (held.has("arrowleft") || held.has("a")) moveX -= 1;
+      if (held.has("arrowright") || held.has("d")) moveX += 1;
+      if (held.has("arrowup") || held.has("w")) moveZ += 1;
+      if (held.has("arrowdown") || held.has("s")) moveZ -= 1;
+      const stayOpen = Boolean(taskView && (taskView.stays || []).some((row) => row.status === "confirmed"));
+      try {
+        const response = await fetch("/api/coast", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ moveX, moveZ, dt, stayOpen, approach, goto }),
+        });
+        coast = await response.json();
+        drawMap();
+        placeHappy(document.body.dataset.mode || "travel");
+        if (!coast.walking && pendingAct) {
+          const action = pendingAct;
+          pendingAct = "";
+          await missionAct({ action, letters: picked.join(""), code: "" });
+        }
+      } finally {
+        coastBusy = false;
+      }
+    }
+    function closeTo(id) {
+      const pin = mission && (mission.pins || []).find((row) => row.id === id);
+      if (!coast || !pin) return false;
+      return Math.hypot(coast.x - pin.x, coast.z - pin.z) < 2.4;
+    }
+    async function play() {
+      const step = mission && mission.next;
+      if (!step || step.action === "done") return;
+      if (step.action === "team") {
+        await missionAct({
+          action: "team",
+          player: document.getElementById("player-name").value,
+          team: document.getElementById("team-name").value,
+        });
+        return;
+      }
+      if (step.action === "puzzle" && closeTo("puzzle")) {
+        await missionAct({ action: "puzzle", letters: picked.join("") });
+        return;
+      }
+      if (step.action === "code") {
+        await missionAct({ action: "code", code: "COAST-HOUSE" });
+        return;
+      }
+      if (step.action === "stay") {
+        const confirmed = Boolean(taskView && (taskView.stays || []).some((row) => row.status === "confirmed"));
+        const waiting = Boolean(taskView && taskView.status === "awaiting_approval");
+        if (!confirmed && !waiting) {
+          const text = "Villa in Goa for 4 people from 2026-12-01 to 2026-12-04, budget 30000 INR";
+          if (taskView && taskView.taskId && taskView.status === "context_resolved") {
+            await sessionPost("/api/session/facts", { taskId: taskView.taskId, text });
+          } else if (!taskView || !taskView.taskId) {
+            await sessionPost("/api/session/intent", { text });
+          }
+        }
+        if (step.goto) pushCoast({ goto: step.goto });
+        return;
+      }
+      const here = step.action === "landmark" ? coast && coast.inside : step.goto && closeTo(step.goto);
+      if (!here && step.goto) {
+        pendingAct = step.action === "finish" ? "" : step.action;
+        pushCoast({ goto: step.goto });
+        return;
+      }
+      await missionAct({ action: step.action, letters: picked.join("") });
+    }
+    function show(mode) {
+      const preset = presets[mode];
+      canvas.hidden = document.body.dataset.scene === "degraded";
+      canvas.dataset.dolly = "false";
+      canvas.dataset.camera = "static";
+      canvas.dataset.look = preset.look;
+      panel.dataset.panel = preset.panel;
+      panelCopy.textContent = copy[preset.panel];
+      document.body.dataset.mode = mode;
+      drawMap();
+      placeHappy(mode);
+    }
+    for (const mode of Object.keys(presets)) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = mode;
+      button.addEventListener("click", () => {
+        if (!reduced && document.body.dataset.mode && document.body.dataset.mode !== mode) {
+          walking = true;
+          clearTimeout(walkTimer);
+          walkTimer = setTimeout(() => {
+            walking = false;
+            show(document.body.dataset.mode || mode);
+          }, 700);
+        }
+        show(mode);
+      });
+      modes.appendChild(button);
+    }
+    canvas.addEventListener("pointermove", (event) => {
+      const scene = canvas.getBoundingClientRect();
+      marker = { x: event.clientX - scene.left, y: event.clientY - scene.top };
+      const center = happy.offsetLeft + happy.offsetWidth / 2;
+      const turn = Math.max(-8, Math.min(8, (marker.x - center) / 18));
+      happy.style.rotate = reduced ? "0deg" : `${turn}deg`;
+      paintTracks();
+    });
+    function renderTask(data) {
+      taskView = data;
+      const host = document.getElementById("task");
+      host.replaceChildren();
+      if (!data) return;
+      for (const step of data.steps || []) {
+        const row = document.createElement("p");
+        row.textContent = `${step.position}. ${step.tool} ${step.status}`;
+        host.appendChild(row);
+      }
+      for (const approval of (data.approvals || []).filter((row) => !row.decision)) {
+        const approve = document.createElement("button");
+        approve.type = "button";
+        approve.textContent = `Approve: ${approval.summary}`;
+        approve.addEventListener("click", () => sessionPost("/api/session/approve", { stepId: approval.stepId }));
+        const reject = document.createElement("button");
+        reject.type = "button";
+        reject.textContent = "Reject";
+        reject.addEventListener("click", () => sessionPost("/api/session/reject", { stepId: approval.stepId }));
+        host.appendChild(approve);
+        host.appendChild(reject);
+      }
+      for (const stay of data.stays || []) {
+        const row = document.createElement("p");
+        row.textContent = `Stay ${stay.id} is ${stay.status}. Payment is not paid.`;
+        host.appendChild(row);
+      }
+      for (const payment of data.payments || []) {
+        const row = document.createElement("p");
+        const amount = Math.round((payment.amountCents || 0) / 100);
+        row.textContent = `${amount} INR in ${payment.tokenSymbol} on chain ${payment.chainId} to ${payment.recipient}. Status ${payment.status}. No transaction hash.`;
+        host.appendChild(row);
+      }
+      placeHappy(document.body.dataset.mode || "travel");
+      if ((data.stays || []).some((row) => row.status === "confirmed")) syncDoor();
+    }
+    async function syncDoor() {
+      while (coastBusy) await new Promise((resolve) => setTimeout(resolve, 40));
+      await pushCoast({});
+      const response = await fetch("/api/mission");
+      mission = await response.json();
+      paintMission();
+    }
+    async function sessionPost(path, body) {
+      const response = await fetch(path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        taskView = { message: data.message || "The session refused that.", steps: [], approvals: [], stays: [] };
+        placeHappy(document.body.dataset.mode || "travel");
+        return data;
+      }
+      if (data.status === "context_resolved") happy.dataset.state = "speaking";
+      if (data.status === "awaiting_approval") happy.dataset.state = "working";
+      renderTask(data);
+      return data;
+    }
+    async function sendIntent() {
+      const text = document.getElementById("intent").value;
+      if (taskView && taskView.status === "context_resolved") {
+        await sessionPost("/api/session/facts", { taskId: taskView.taskId, text });
+        return;
+      }
+      await sessionPost("/api/session/intent", { text });
+    }
+    document.getElementById("send").addEventListener("click", () => sendIntent());
+    async function missionAct(body) {
+      const response = await fetch("/api/mission", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      mission = await response.json();
+      paintMission();
+    }
+    function paintMission() {
+      const status = document.getElementById("mission-status");
+      const board = document.getElementById("mission-board");
+      if (!mission || !status) return;
+      const step = mission.next || { label: "Play", objective: mission.sentence, action: "" };
+      const clock = mission.courseRemainingMs == null ? "" : ` ${Math.ceil(mission.courseRemainingMs / 1000)}s.`;
+      status.textContent = `${mission.sentence} ${mission.points} points. ${mission.rupeesPrepared} INR prepared. Not paid.`;
+      document.getElementById("objective").textContent = `${step.objective}${clock}`;
+      document.getElementById("bar-fill").style.width = `${Math.round((mission.progress || 0) * 100)}%`;
+      document.getElementById("play").textContent = step.label;
+      board.textContent = (mission.leaderboard || []).map((row) => `#${row.rank} ${row.team} ${row.points}`).join(" · ");
+      const letters = document.getElementById("letters");
+      letters.replaceChildren();
+      if (step.action === "puzzle") {
+        const line = document.createElement("span");
+        line.textContent = picked.join("") || "Tap nine letters.";
+        letters.appendChild(line);
+        for (const letter of tiles) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = letter;
+          button.addEventListener("click", () => {
+            if (picked.length < 9) picked.push(letter);
+            paintMission();
+          });
+          letters.appendChild(button);
+        }
+      }
+      drawMap();
+    }
+    document.getElementById("play").addEventListener("click", () => play());
+    document.getElementById("approach").addEventListener("click", () => pushCoast({ approach: true }));
+    setInterval(async () => {
+      if (!mission || mission.course !== "running") return;
+      const response = await fetch("/api/mission");
+      mission = await response.json();
+      paintMission();
+    }, 1000);
+    fetch("/api/mission").then((response) => response.json()).then((data) => {
+      mission = data;
+      paintMission();
+    });
+    window.addEventListener("keydown", (event) => {
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
+      const key = event.key.toLowerCase();
+      if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(key)) {
+        held.add(key);
+        event.preventDefault();
+      }
+    });
+    window.addEventListener("keyup", (event) => held.delete(event.key.toLowerCase()));
+    document.getElementById("fly").addEventListener("click", async () => {
+      const response = await fetch("/api/fly", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: document.getElementById("intent").value }),
+      });
+      const data = await response.json();
+      const line = document.getElementById("happy-line");
+      line.textContent = data.sentence;
+      const host = document.getElementById("task");
+      const note = document.createElement("p");
+      note.textContent = `${data.repo} ${data.status}. Stimulus ${data.event}. Physics ${data.physics} is not loaded.`;
+      host.appendChild(note);
+    });
+    document.getElementById("intent").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") sendIntent();
+    });
+    document.getElementById("skip").addEventListener("click", () => {
+      document.body.dataset.scene = "degraded";
+      marker = null;
+      show(document.body.dataset.mode || "travel");
+    });
+    document.getElementById("intent").addEventListener("input", () => {
+      speaking = true;
+      show(document.body.dataset.mode || "travel");
+      clearTimeout(speakTimer);
+      speakTimer = setTimeout(() => {
+        speaking = false;
+        show(document.body.dataset.mode || "travel");
+      }, 1400);
+    });
+    document.body.dataset.scene = "ready";
+    show("travel");
+    pushCoast();
+    requestAnimationFrame(function frame() {
+      if (!reduced) paintTracks();
+      if (held.size > 0 || wantApproach || wantGoto || (coast && coast.walking)) pushCoast();
+      requestAnimationFrame(frame);
+    });
+    if (location.search.includes("autotest=1")) {
+      [...modes.children].find((node) => node.textContent === "finance").click();
+      const financePanel = panel.dataset.panel;
+      const financeHidden = canvas.hidden;
+      const happyPresent = document.getElementById("happy").dataset.state;
+      document.getElementById("skip").click();
+      document.body.dataset.autotest = [
+        financePanel,
+        String(financeHidden),
+        panel.dataset.panel,
+        String(canvas.hidden),
+        document.getElementById("intent").value.length > 0,
+        happyPresent,
+        document.getElementById("happy").parentElement.id,
+        canvas.dataset.camera,
+      ].join("|");
+    }
+  </script>
+</body>
+</html>
