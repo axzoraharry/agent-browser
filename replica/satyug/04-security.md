@@ -12,7 +12,7 @@ Authority does not grow because a model is more capable. The permission on a `ta
 
 ## Keys and money
 
-`payment_requests` has no key column. Signing happens in the user's wallet. The server checks that the signed payload matches the prepared amount, token, chain, and recipient. Happy Paisa is an integration name. This spec does not assert a peg, a reserve, or the meaning of any chain address. Those require a separate review of the contract and the issuer.
+`payment_requests` has no key column. Signing happens in the user's wallet. The server checks that the signed payload matches the prepared amount, token, chain, and recipient. Happy Paisa is an integration name. This spec does not assert a peg, a reserve, or the meaning of any chain address. Those require a separate review of the contract and the issuer. The sample session shows the receive address from the device screen, `0x7195A10E13066DAEC761DE8111E2b8DDc667a843` on BNB Chain (chain id 56). Showing it is not a review of that address.
 
 Webhook handlers record `webhook_events` ids from the booking kernel so a repeated delivery does not confirm twice.
 

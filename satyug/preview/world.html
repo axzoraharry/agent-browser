@@ -13,7 +13,7 @@
     #stage { display: grid; grid-template-columns: 1fr 320px; min-height: calc(100vh - 120px); }
     #canvas { position: relative; margin: 16px; border-radius: 20px; background: #16324a; min-height: 640px; overflow: hidden; }
     #canvas[hidden] { display: none; }
-    #panel { margin: 16px 16px 16px 0; background: var(--color-surface); border-radius: 20px; padding: 16px; }
+    #panel { margin: 16px 16px 16px 0; background: var(--color-surface); border-radius: 20px; padding: 16px; overflow-wrap: anywhere; }
     .modes { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 16px; }
     #tracks { position: absolute; inset: 0; pointer-events: none; }
     .box { position: absolute; border: 2px solid #d6ff4a; color: #d6ff4a; font-size: 12px; line-height: 1; }
@@ -62,7 +62,7 @@
     const copy = {
       villas: "Villa cards show area, capacity, and price. No street address.",
       events: "Published events only.",
-      payments: "Amount, token, chain, and recipient. Nothing is paid here.",
+      payments: "HAPPY on BNB Chain (56) to 0x7195A10E13066DAEC761DE8111E2b8DDc667a843. Nothing is paid here.",
       incidents: "Verified incidents only. This does not call emergency services.",
       tasks: "Task steps and approvals.",
       jobs: "Generated pictures are labeled generated.",
@@ -231,6 +231,12 @@
       for (const stay of data.stays || []) {
         const row = document.createElement("p");
         row.textContent = `Stay ${stay.id} is ${stay.status}. Payment is not paid.`;
+        host.appendChild(row);
+      }
+      for (const payment of data.payments || []) {
+        const row = document.createElement("p");
+        const amount = Math.round((payment.amountCents || 0) / 100);
+        row.textContent = `${amount} INR in ${payment.tokenSymbol} on chain ${payment.chainId} to ${payment.recipient}. Status ${payment.status}. No transaction hash.`;
         host.appendChild(row);
       }
       placeHappy(document.body.dataset.mode || "travel");

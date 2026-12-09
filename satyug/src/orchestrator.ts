@@ -1,3 +1,4 @@
+import { happyPaisa } from "./paisa.ts";
 import { missingFacts, nightsBetween, perceive, rangesOverlap } from "./perceive.ts";
 import type {
   Approval,
@@ -245,7 +246,7 @@ function holdForApproval(session: Session, task: Task, step: TaskStep): void {
     summary:
       step.tool === "create_stay"
         ? `Book ${String(quote?.output.villaCode)} for ${inr(Number(quote?.output.totalCents))} from ${task.facts.startDate} to ${task.facts.endDate}.`
-        : `Prepare a payment of ${inr(Number(quote?.output.totalCents))} to the villa host. The wallet must sign it. No key is stored.`,
+        : `Prepare a payment of ${inr(Number(quote?.output.totalCents))} in ${happyPaisa.tokenSymbol} on ${happyPaisa.chainLabel} to ${happyPaisa.recipient}. The wallet must sign it. No key is stored.`,
     decision: null,
     decidedAt: null,
   });
@@ -414,9 +415,9 @@ function preparePayment(session: Session, task: Task): Record<string, unknown> {
     purpose: "villa_stay",
     amountCents: Number(quoteStep?.output.totalCents ?? 0),
     currency: "inr",
-    tokenSymbol: "HAPPY",
-    chainId: "unset",
-    recipient: "unset-host-wallet",
+    tokenSymbol: happyPaisa.tokenSymbol,
+    chainId: happyPaisa.chainId,
+    recipient: happyPaisa.recipient,
     status: "awaiting_approval",
     txHash: null,
     idempotencyKey,

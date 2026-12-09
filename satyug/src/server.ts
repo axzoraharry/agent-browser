@@ -112,6 +112,9 @@ function snapshot(session: Session, task: Task) {
       id: payment.id,
       status: payment.status,
       amountCents: payment.amountCents,
+      tokenSymbol: payment.tokenSymbol,
+      chainId: payment.chainId,
+      recipient: payment.recipient,
       txHash: payment.txHash,
     })),
     villas: session.world.villas.map((villa) => ({
