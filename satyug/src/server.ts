@@ -2,6 +2,7 @@ import { createReadStream } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
+import { approachDoor, createCoast, describeCoast, followPath, moveCoast, type Coast } from "./coast.ts";
 import { connectFlyBrain } from "./flybrain.ts";
 import { history } from "./history.ts";
 import { approve, createSession, provide, reject, start, taskView, type Session } from "./orchestrator.ts";
@@ -12,10 +13,11 @@ const root = new URL("../../", import.meta.url);
 
 export function listen(port = 0): Promise<ReturnType<typeof createServer>> {
   const session = createSession(sampleWorld);
+  const coast = createCoast();
   let current: Task | null = null;
   const server = createServer(async (req, res) => {
     try {
-      await route(session, () => current, (task) => {
+      await route(session, coast, () => current, (task) => {
         current = task;
       }, req, res);
     } catch (error) {
@@ -29,6 +31,7 @@ export function listen(port = 0): Promise<ReturnType<typeof createServer>> {
 
 async function route(
   session: Session,
+  coast: Coast,
   current: () => Task | null,
   setCurrent: (task: Task) => void,
   req: IncomingMessage,
@@ -74,12 +77,43 @@ async function route(
     sendJson(res, 200, snapshot(session, task));
     return;
   }
+  if (req.method === "GET" && url.pathname === "/api/coast") {
+    sendJson(res, 200, coastView(coast, false));
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/coast") {
+    if (typeof body.stayOpen === "boolean") coast.doorOpen = body.stayOpen;
+    const dt = Number(body.dt ?? 0.05);
+    const moveX = Number(body.moveX ?? 0);
+    const moveZ = Number(body.moveZ ?? 0);
+    let walking = false;
+    if (Math.hypot(moveX, moveZ) > 0.01) {
+      walking = moveCoast(coast, moveX, moveZ, dt);
+    } else {
+      if (body.approach === true) approachDoor(coast);
+      if (coast.path.length > 0) walking = followPath(coast, dt);
+    }
+    sendJson(res, 200, coastView(coast, walking));
+    return;
+  }
   if (req.method === "POST" && url.pathname === "/api/fly") {
     const text = String(body.text ?? current()?.intent ?? "");
     sendJson(res, 200, await connectFlyBrain(text));
     return;
   }
   sendJson(res, 404, { message: "No such session route." });
+}
+
+function coastView(coast: Coast, walking: boolean) {
+  return {
+    x: coast.x,
+    z: coast.z,
+    facing: coast.facing,
+    inside: coast.inside,
+    doorOpen: coast.doorOpen,
+    walking,
+    sentence: describeCoast(coast),
+  };
 }
 
 function snapshot(session: Session, task: Task) {
@@ -153,7 +187,16 @@ function serveFile(pathname: string, res: ServerResponse): void {
   });
 }
 
-function readBody(req: IncomingMessage): Promise<{ text?: string; taskId?: string; stepId?: string }> {
+function readBody(req: IncomingMessage): Promise<{
+  text?: string;
+  taskId?: string;
+  stepId?: string;
+  moveX?: number;
+  moveZ?: number;
+  dt?: number;
+  stayOpen?: boolean;
+  approach?: boolean;
+}> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -168,7 +211,7 @@ function readBody(req: IncomingMessage): Promise<{ text?: string; taskId?: strin
         return;
       }
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")) as { text?: string; taskId?: string; stepId?: string });
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       } catch {
         reject(new Error("The body is not JSON."));
       }
