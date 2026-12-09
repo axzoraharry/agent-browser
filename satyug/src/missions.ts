@@ -76,7 +76,7 @@ export function startCourse(board: MissionBoard, x: number, z: number, now: numb
   return "Supervised course started. Stay on the approved ground until the clock ends.";
 }
 
-export function finishCourse(board: MissionBoard, now: number, needMs = 8_000): string {
+export function finishCourse(board: MissionBoard, now: number, needMs = courseMs): string {
   if (board.course !== "running" || board.courseStartedAt == null) return "The course has not started.";
   const left = needMs - (now - board.courseStartedAt);
   if (left > 0) return `The clock still has ${Math.ceil(left / 1000)} seconds.`;
@@ -100,6 +100,48 @@ export function verifyVenue(board: MissionBoard, code: string): string {
   if (code.trim().toUpperCase() !== "COAST-HOUSE") return "That venue code does not match the coast house.";
   board.venueCodeAccepted = true;
   return "Venue code accepted. Authorized place: the coast house. Nothing is paid.";
+}
+
+export const courseMs = 8_000;
+
+export interface PlayStep {
+  action: "team" | "search" | "puzzle" | "course" | "finish" | "stay" | "landmark" | "code" | "done";
+  label: string;
+  objective: string;
+  goto: "search" | "puzzle" | "course" | "door" | null;
+}
+
+export function nextPlay(board: MissionBoard, doorOpen: boolean): PlayStep {
+  if (!board.teamName) {
+    return { action: "team", label: "Join the coast", objective: "Name the player and the team, then play.", goto: null };
+  }
+  if (board.search !== "done") {
+    return { action: "search", label: "Search the beach", objective: "Dhoondhna. The mystery box is on the sand.", goto: "search" };
+  }
+  if (board.puzzle !== "done") {
+    return { action: "puzzle", label: "Solve the puzzle", objective: "Karni hai. Order the nine letters at the sand lounge.", goto: "puzzle" };
+  }
+  if (board.course === "running") {
+    return { action: "finish", label: "Finish the course", objective: "The clock is running on the approved ground.", goto: "course" };
+  }
+  if (board.course !== "done") {
+    return { action: "course", label: "Start the course", objective: "Walk the team onto the approved ground.", goto: "course" };
+  }
+  if (!doorOpen) {
+    return { action: "stay", label: "Ask for the stay", objective: "The coast house door opens after the stay is approved.", goto: "door" };
+  }
+  if (board.landmark !== "done") {
+    return { action: "landmark", label: "Take the clue", objective: "The door is open. Walk into the house.", goto: "door" };
+  }
+  if (!board.venueCodeAccepted) {
+    return { action: "code", label: "Enter the venue code", objective: "The code is the coast house. Nothing is paid.", goto: null };
+  }
+  return { action: "done", label: "Coast clear", objective: "All four missions are done. The rupees stay prepared.", goto: null };
+}
+
+export function courseRemainingMs(board: MissionBoard, now: number): number | null {
+  if (board.course !== "running" || board.courseStartedAt == null) return null;
+  return Math.max(0, courseMs - (now - board.courseStartedAt));
 }
 
 export function missionProgress(board: MissionBoard): number {

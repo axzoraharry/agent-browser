@@ -13,6 +13,12 @@
     #stage { display: grid; grid-template-columns: 1fr 320px; min-height: calc(100vh - 120px); }
     #canvas { position: relative; margin: 16px; border-radius: 20px; background: #16324a; min-height: 640px; overflow: hidden; }
     #map { position: absolute; inset: 0; width: 100%; height: 100%; }
+    #hud { position: absolute; left: 16px; right: 16px; top: 16px; z-index: 3; display: flex; flex-direction: column; gap: 8px; }
+    #hud p { margin: 0; background: #102033; color: #f4f7fb; padding: 8px 10px; border-radius: 12px; }
+    #bar { height: 8px; background: #102033; border-radius: 8px; overflow: hidden; }
+    #bar span { display: block; height: 100%; width: 0; background: #d6ff4a; }
+    #letters { display: flex; flex-wrap: wrap; gap: 8px; }
+    #play { align-self: flex-start; background: #d6ff4a; color: #102033; font-weight: 700; }
     #canvas[hidden] { display: none; }
     #panel { margin: 16px 16px 16px 0; background: var(--color-surface); border-radius: 20px; padding: 16px; overflow-wrap: anywhere; }
     .modes { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 16px 16px; }
@@ -51,24 +57,6 @@
       <p>
         <input id="player-name" value="Jahan" aria-label="Player name" />
         <input id="team-name" value="Coast" aria-label="Team name" />
-        <button id="make-team" type="button">Create team</button>
-      </p>
-      <p>
-        <button id="go-search" type="button">Beach</button>
-        <button id="do-search" type="button">Search</button>
-        <button id="go-puzzle" type="button">Lounge</button>
-        <button id="go-course" type="button">Ground</button>
-        <button id="do-course" type="button">Start course</button>
-        <button id="do-finish" type="button">Finish course</button>
-        <button id="do-landmark" type="button">Landmark</button>
-      </p>
-      <p>
-        <input id="puzzle-letters" value="" aria-label="Nine letters" placeholder="SATYUGGOA" />
-        <button id="do-puzzle" type="button">Puzzle</button>
-      </p>
-      <p>
-        <input id="venue-code" value="" aria-label="Venue code" placeholder="COAST-HOUSE" />
-        <button id="do-code" type="button">Venue code</button>
       </p>
       <p id="mission-board"></p>
       <div id="task"></div>
@@ -99,6 +87,10 @@
     const panel = document.getElementById("panel");
     const panelCopy = document.getElementById("panel-copy");
     const trackList = document.getElementById("track-list");
+    const hud = document.createElement("div");
+    hud.id = "hud";
+    hud.innerHTML = `<div id="bar" aria-hidden="true"><span id="bar-fill"></span></div><p id="objective">Zindagi mein mission.</p><div id="letters"></div><button id="play" type="button">Play</button>`;
+    canvas.appendChild(hud);
     const map = document.createElement("canvas");
     map.id = "map";
     canvas.appendChild(map);
@@ -149,6 +141,9 @@
     let coastBusy = false;
     let wantApproach = false;
     let wantGoto = "";
+    let pendingAct = "";
+    const picked = [];
+    const tiles = ["G", "O", "A", "Y", "U", "T", "S", "A", "G"];
     let coastClock = performance.now();
     const held = new Set();
     function trackPerson(mark) {
@@ -305,9 +300,60 @@
         coast = await response.json();
         drawMap();
         placeHappy(document.body.dataset.mode || "travel");
+        if (!coast.walking && pendingAct) {
+          const action = pendingAct;
+          pendingAct = "";
+          await missionAct({ action, letters: picked.join(""), code: "" });
+        }
       } finally {
         coastBusy = false;
       }
+    }
+    function closeTo(id) {
+      const pin = mission && (mission.pins || []).find((row) => row.id === id);
+      if (!coast || !pin) return false;
+      return Math.hypot(coast.x - pin.x, coast.z - pin.z) < 2.4;
+    }
+    async function play() {
+      const step = mission && mission.next;
+      if (!step || step.action === "done") return;
+      if (step.action === "team") {
+        await missionAct({
+          action: "team",
+          player: document.getElementById("player-name").value,
+          team: document.getElementById("team-name").value,
+        });
+        return;
+      }
+      if (step.action === "puzzle" && closeTo("puzzle")) {
+        await missionAct({ action: "puzzle", letters: picked.join("") });
+        return;
+      }
+      if (step.action === "code") {
+        await missionAct({ action: "code", code: "COAST-HOUSE" });
+        return;
+      }
+      if (step.action === "stay") {
+        const confirmed = Boolean(taskView && (taskView.stays || []).some((row) => row.status === "confirmed"));
+        const waiting = Boolean(taskView && taskView.status === "awaiting_approval");
+        if (!confirmed && !waiting) {
+          const text = "Villa in Goa for 4 people from 2026-12-01 to 2026-12-04, budget 30000 INR";
+          if (taskView && taskView.taskId && taskView.status === "context_resolved") {
+            await sessionPost("/api/session/facts", { taskId: taskView.taskId, text });
+          } else if (!taskView || !taskView.taskId) {
+            await sessionPost("/api/session/intent", { text });
+          }
+        }
+        if (step.goto) pushCoast({ goto: step.goto });
+        return;
+      }
+      const here = step.action === "landmark" ? coast && coast.inside : step.goto && closeTo(step.goto);
+      if (!here && step.goto) {
+        pendingAct = step.action === "finish" ? "" : step.action;
+        pushCoast({ goto: step.goto });
+        return;
+      }
+      await missionAct({ action: step.action, letters: picked.join("") });
     }
     function show(mode) {
       const preset = presets[mode];
@@ -380,6 +426,14 @@
         host.appendChild(row);
       }
       placeHappy(document.body.dataset.mode || "travel");
+      if ((data.stays || []).some((row) => row.status === "confirmed")) syncDoor();
+    }
+    async function syncDoor() {
+      while (coastBusy) await new Promise((resolve) => setTimeout(resolve, 40));
+      await pushCoast({});
+      const response = await fetch("/api/mission");
+      mission = await response.json();
+      paintMission();
     }
     async function sessionPost(path, body) {
       const response = await fetch(path, {
@@ -420,31 +474,40 @@
       const status = document.getElementById("mission-status");
       const board = document.getElementById("mission-board");
       if (!mission || !status) return;
-      status.textContent = `${mission.sentence} Progress ${Math.round(mission.progress * 100)}%. ${mission.points} points. ${mission.rupeesPrepared} INR prepared. Not paid.`;
+      const step = mission.next || { label: "Play", objective: mission.sentence, action: "" };
+      const clock = mission.courseRemainingMs == null ? "" : ` ${Math.ceil(mission.courseRemainingMs / 1000)}s.`;
+      status.textContent = `${mission.sentence} ${mission.points} points. ${mission.rupeesPrepared} INR prepared. Not paid.`;
+      document.getElementById("objective").textContent = `${step.objective}${clock}`;
+      document.getElementById("bar-fill").style.width = `${Math.round((mission.progress || 0) * 100)}%`;
+      document.getElementById("play").textContent = step.label;
       board.textContent = (mission.leaderboard || []).map((row) => `#${row.rank} ${row.team} ${row.points}`).join(" · ");
+      const letters = document.getElementById("letters");
+      letters.replaceChildren();
+      if (step.action === "puzzle") {
+        const line = document.createElement("span");
+        line.textContent = picked.join("") || "Tap nine letters.";
+        letters.appendChild(line);
+        for (const letter of tiles) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.textContent = letter;
+          button.addEventListener("click", () => {
+            if (picked.length < 9) picked.push(letter);
+            paintMission();
+          });
+          letters.appendChild(button);
+        }
+      }
       drawMap();
     }
+    document.getElementById("play").addEventListener("click", () => play());
     document.getElementById("approach").addEventListener("click", () => pushCoast({ approach: true }));
-    document.getElementById("make-team").addEventListener("click", () => missionAct({
-      action: "team",
-      player: document.getElementById("player-name").value,
-      team: document.getElementById("team-name").value,
-    }));
-    document.getElementById("go-search").addEventListener("click", () => pushCoast({ goto: "search" }));
-    document.getElementById("go-puzzle").addEventListener("click", () => pushCoast({ goto: "puzzle" }));
-    document.getElementById("go-course").addEventListener("click", () => pushCoast({ goto: "course" }));
-    document.getElementById("do-search").addEventListener("click", () => missionAct({ action: "search" }));
-    document.getElementById("do-puzzle").addEventListener("click", () => missionAct({
-      action: "puzzle",
-      letters: document.getElementById("puzzle-letters").value,
-    }));
-    document.getElementById("do-course").addEventListener("click", () => missionAct({ action: "course" }));
-    document.getElementById("do-finish").addEventListener("click", () => missionAct({ action: "finish" }));
-    document.getElementById("do-landmark").addEventListener("click", () => missionAct({ action: "landmark" }));
-    document.getElementById("do-code").addEventListener("click", () => missionAct({
-      action: "code",
-      code: document.getElementById("venue-code").value,
-    }));
+    setInterval(async () => {
+      if (!mission || mission.course !== "running") return;
+      const response = await fetch("/api/mission");
+      mission = await response.json();
+      paintMission();
+    }, 1000);
     fetch("/api/mission").then((response) => response.json()).then((data) => {
       mission = data;
       paintMission();

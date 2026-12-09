@@ -4,11 +4,13 @@ import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { approachDoor, createCoast, describeCoast, followPath, moveCoast, walkToward, type Coast } from "./coast.ts";
 import {
+  courseRemainingMs,
   createMissions,
   createTeam,
   findLandmark,
   finishCourse,
   missionView,
+  nextPlay,
   pins,
   searchBox,
   solvePuzzle,
@@ -114,7 +116,8 @@ async function route(
     return;
   }
   if (req.method === "GET" && url.pathname === "/api/mission") {
-    sendJson(res, 200, { ...missionView(missions), sentence: missions.teamName ? `${missions.playerName} is on ${missions.teamName}.` : "Zindagi mein mission. Nothing is paid." });
+    const sentence = missions.teamName ? `${missions.playerName} is on ${missions.teamName}.` : "Zindagi mein mission. Nothing is paid.";
+    sendJson(res, 200, missionPayload(missions, coast, sentence));
     return;
   }
   if (req.method === "POST" && url.pathname === "/api/mission") {
@@ -127,7 +130,7 @@ async function route(
     if (action === "finish") sentence = finishCourse(missions, Date.now());
     if (action === "landmark") sentence = findLandmark(missions, coast.x, coast.z, coast.doorOpen);
     if (action === "code") sentence = verifyVenue(missions, String(body.code ?? ""));
-    sendJson(res, 200, { ...missionView(missions), sentence });
+    sendJson(res, 200, missionPayload(missions, coast, sentence));
     return;
   }
   if (req.method === "POST" && url.pathname === "/api/fly") {
@@ -136,6 +139,15 @@ async function route(
     return;
   }
   sendJson(res, 404, { message: "No such session route." });
+}
+
+function missionPayload(missions: MissionBoard, coast: Coast, sentence: string) {
+  return {
+    ...missionView(missions),
+    sentence,
+    next: nextPlay(missions, coast.doorOpen),
+    courseRemainingMs: courseRemainingMs(missions, Date.now()),
+  };
 }
 
 function coastView(coast: Coast, walking: boolean) {

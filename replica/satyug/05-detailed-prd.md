@@ -138,6 +138,8 @@ The venue code is `COAST-HOUSE`. A different code is refused. Accepting the code
 
 The leaderboard starts with three standing teams, Tide, Lantern, and Market. The player's team is added with the points they have earned. Sample labels on the page are the player Jahan and the team Coast.
 
+Play is the one control on the map. It reads the next step from the board: join the team, walk to the beach and search, order the nine letters, start the course, finish it after the clock, ask for the stay, take the clue, then enter the venue code. Asking for the stay sends the trip. It does not approve the stay. The door opens only after Approve. When every step is done the label is Coast clear and the rupees stay prepared.
+
 Copy on the board states the rule in one sentence: an authorized place, a supervised course, and play the person starts. Rewards stay prepared until a transaction hash exists.
 
 ## 6. Money

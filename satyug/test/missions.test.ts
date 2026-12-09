@@ -6,6 +6,7 @@ import {
   findLandmark,
   finishCourse,
   missionProgress,
+  nextPlay,
   searchBox,
   solvePuzzle,
   startCourse,
@@ -39,4 +40,22 @@ test("the city missions pay points and leave the rupees unpaid", () => {
   assert.match(verifyVenue(board, "nope"), /does not match/);
   assert.match(verifyVenue(board, "coast-house"), /Authorized place/);
   assert.equal(board.venueCodeAccepted, true);
+  assert.equal(nextPlay(board, true).action, "done");
+});
+
+test("play walks the missions in order and stops at the shut door", () => {
+  const board = createMissions();
+  assert.equal(nextPlay(board, false).action, "team");
+  createTeam(board, "Jahan", "Coast");
+  assert.equal(nextPlay(board, false).goto, "search");
+  board.search = "done";
+  assert.equal(nextPlay(board, false).goto, "puzzle");
+  board.puzzle = "done";
+  assert.equal(nextPlay(board, false).action, "course");
+  board.course = "running";
+  board.courseStartedAt = 0;
+  assert.equal(nextPlay(board, false).action, "finish");
+  board.course = "done";
+  assert.equal(nextPlay(board, false).action, "stay");
+  assert.equal(nextPlay(board, true).action, "landmark");
 });
