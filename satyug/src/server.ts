@@ -2,7 +2,20 @@ import { createReadStream } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { extname } from "node:path";
 import { pathToFileURL } from "node:url";
-import { approachDoor, createCoast, describeCoast, followPath, moveCoast, type Coast } from "./coast.ts";
+import { approachDoor, createCoast, describeCoast, followPath, moveCoast, walkToward, type Coast } from "./coast.ts";
+import {
+  createMissions,
+  createTeam,
+  findLandmark,
+  finishCourse,
+  missionView,
+  pins,
+  searchBox,
+  solvePuzzle,
+  startCourse,
+  verifyVenue,
+  type MissionBoard,
+} from "./missions.ts";
 import { connectFlyBrain } from "./flybrain.ts";
 import { history } from "./history.ts";
 import { approve, createSession, provide, reject, start, taskView, type Session } from "./orchestrator.ts";
@@ -14,10 +27,11 @@ const root = new URL("../../", import.meta.url);
 export function listen(port = 0): Promise<ReturnType<typeof createServer>> {
   const session = createSession(sampleWorld);
   const coast = createCoast();
+  const missions = createMissions();
   let current: Task | null = null;
   const server = createServer(async (req, res) => {
     try {
-      await route(session, coast, () => current, (task) => {
+      await route(session, coast, missions, () => current, (task) => {
         current = task;
       }, req, res);
     } catch (error) {
@@ -32,6 +46,7 @@ export function listen(port = 0): Promise<ReturnType<typeof createServer>> {
 async function route(
   session: Session,
   coast: Coast,
+  missions: MissionBoard,
   current: () => Task | null,
   setCurrent: (task: Task) => void,
   req: IncomingMessage,
@@ -90,10 +105,29 @@ async function route(
     if (Math.hypot(moveX, moveZ) > 0.01) {
       walking = moveCoast(coast, moveX, moveZ, dt);
     } else {
-      if (body.approach === true) approachDoor(coast);
+      if (body.approach === true || body.goto === "door") approachDoor(coast);
+      const pin = pins.find((row) => row.id === body.goto);
+      if (pin) walkToward(coast, pin.x, pin.z);
       if (coast.path.length > 0) walking = followPath(coast, dt);
     }
     sendJson(res, 200, coastView(coast, walking));
+    return;
+  }
+  if (req.method === "GET" && url.pathname === "/api/mission") {
+    sendJson(res, 200, { ...missionView(missions), sentence: missions.teamName ? `${missions.playerName} is on ${missions.teamName}.` : "Zindagi mein mission. Nothing is paid." });
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/mission") {
+    const action = String(body.action ?? "");
+    let sentence = "That mission action is unknown.";
+    if (action === "team") sentence = createTeam(missions, String(body.player ?? ""), String(body.team ?? ""));
+    if (action === "search") sentence = searchBox(missions, coast.x, coast.z);
+    if (action === "puzzle") sentence = solvePuzzle(missions, String(body.letters ?? ""));
+    if (action === "course") sentence = startCourse(missions, coast.x, coast.z, Date.now());
+    if (action === "finish") sentence = finishCourse(missions, Date.now());
+    if (action === "landmark") sentence = findLandmark(missions, coast.x, coast.z, coast.doorOpen);
+    if (action === "code") sentence = verifyVenue(missions, String(body.code ?? ""));
+    sendJson(res, 200, { ...missionView(missions), sentence });
     return;
   }
   if (req.method === "POST" && url.pathname === "/api/fly") {
@@ -196,6 +230,12 @@ function readBody(req: IncomingMessage): Promise<{
   dt?: number;
   stayOpen?: boolean;
   approach?: boolean;
+  goto?: string;
+  action?: string;
+  player?: string;
+  team?: string;
+  letters?: string;
+  code?: string;
 }> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];

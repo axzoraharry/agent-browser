@@ -47,6 +47,30 @@
     <div id="canvas" role="img" aria-hidden="true"></div>
     <section id="panel" aria-live="polite">
       <p id="panel-copy"></p>
+      <p id="mission-status">Zindagi mein mission. Nothing is paid.</p>
+      <p>
+        <input id="player-name" value="Jahan" aria-label="Player name" />
+        <input id="team-name" value="Coast" aria-label="Team name" />
+        <button id="make-team" type="button">Create team</button>
+      </p>
+      <p>
+        <button id="go-search" type="button">Beach</button>
+        <button id="do-search" type="button">Search</button>
+        <button id="go-puzzle" type="button">Lounge</button>
+        <button id="go-course" type="button">Ground</button>
+        <button id="do-course" type="button">Start course</button>
+        <button id="do-finish" type="button">Finish course</button>
+        <button id="do-landmark" type="button">Landmark</button>
+      </p>
+      <p>
+        <input id="puzzle-letters" value="" aria-label="Nine letters" placeholder="SATYUGGOA" />
+        <button id="do-puzzle" type="button">Puzzle</button>
+      </p>
+      <p>
+        <input id="venue-code" value="" aria-label="Venue code" placeholder="COAST-HOUSE" />
+        <button id="do-code" type="button">Venue code</button>
+      </p>
+      <p id="mission-board"></p>
       <div id="task"></div>
       <p id="track-list"></p>
     </section>
@@ -121,8 +145,10 @@
     let marker = null;
     let taskView = null;
     let coast = null;
+    let mission = null;
     let coastBusy = false;
     let wantApproach = false;
+    let wantGoto = "";
     let coastClock = performance.now();
     const held = new Set();
     function trackPerson(mark) {
@@ -240,13 +266,26 @@
       ctx.font = "14px sans-serif";
       ctx.fillText("Coast house", house.x + 10, house.y + 28);
       ctx.fillText("Beach morning", eventMark.px + 12, eventMark.py + 4);
+      const missionPins = (mission && mission.pins) || [];
+      for (const pin of missionPins) {
+        const point = project(pin.x, pin.z, width, height);
+        ctx.beginPath();
+        ctx.fillStyle = pin.id === "search" ? "#d6ff4a" : pin.id === "puzzle" ? "#7eb6ff" : pin.id === "course" ? "#ffb020" : "#ff5a36";
+        ctx.arc(point.px, point.py, 7, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#f4f7fb";
+        ctx.fillText(pin.title, point.px + 10, point.py - 8);
+      }
     }
     async function pushCoast(extra) {
       if (extra && extra.approach) wantApproach = true;
+      if (extra && extra.goto) wantGoto = extra.goto;
       if (coastBusy) return;
       coastBusy = true;
       const approach = wantApproach;
+      const goto = wantGoto;
       wantApproach = false;
+      wantGoto = "";
       const now = performance.now();
       const dt = Math.min(0.12, Math.max(0.016, (now - coastClock) / 1000));
       coastClock = now;
@@ -261,7 +300,7 @@
         const response = await fetch("/api/coast", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ moveX, moveZ, dt, stayOpen, approach }),
+          body: JSON.stringify({ moveX, moveZ, dt, stayOpen, approach, goto }),
         });
         coast = await response.json();
         drawMap();
@@ -368,9 +407,50 @@
       await sessionPost("/api/session/intent", { text });
     }
     document.getElementById("send").addEventListener("click", () => sendIntent());
+    async function missionAct(body) {
+      const response = await fetch("/api/mission", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      mission = await response.json();
+      paintMission();
+    }
+    function paintMission() {
+      const status = document.getElementById("mission-status");
+      const board = document.getElementById("mission-board");
+      if (!mission || !status) return;
+      status.textContent = `${mission.sentence} Progress ${Math.round(mission.progress * 100)}%. ${mission.points} points. ${mission.rupeesPrepared} INR prepared. Not paid.`;
+      board.textContent = (mission.leaderboard || []).map((row) => `#${row.rank} ${row.team} ${row.points}`).join(" · ");
+      drawMap();
+    }
     document.getElementById("approach").addEventListener("click", () => pushCoast({ approach: true }));
+    document.getElementById("make-team").addEventListener("click", () => missionAct({
+      action: "team",
+      player: document.getElementById("player-name").value,
+      team: document.getElementById("team-name").value,
+    }));
+    document.getElementById("go-search").addEventListener("click", () => pushCoast({ goto: "search" }));
+    document.getElementById("go-puzzle").addEventListener("click", () => pushCoast({ goto: "puzzle" }));
+    document.getElementById("go-course").addEventListener("click", () => pushCoast({ goto: "course" }));
+    document.getElementById("do-search").addEventListener("click", () => missionAct({ action: "search" }));
+    document.getElementById("do-puzzle").addEventListener("click", () => missionAct({
+      action: "puzzle",
+      letters: document.getElementById("puzzle-letters").value,
+    }));
+    document.getElementById("do-course").addEventListener("click", () => missionAct({ action: "course" }));
+    document.getElementById("do-finish").addEventListener("click", () => missionAct({ action: "finish" }));
+    document.getElementById("do-landmark").addEventListener("click", () => missionAct({ action: "landmark" }));
+    document.getElementById("do-code").addEventListener("click", () => missionAct({
+      action: "code",
+      code: document.getElementById("venue-code").value,
+    }));
+    fetch("/api/mission").then((response) => response.json()).then((data) => {
+      mission = data;
+      paintMission();
+    });
     window.addEventListener("keydown", (event) => {
-      if (document.activeElement && document.activeElement.id === "intent") return;
+      if (document.activeElement && document.activeElement.tagName === "INPUT") return;
       const key = event.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(key)) {
         held.add(key);
@@ -414,7 +494,7 @@
     pushCoast();
     requestAnimationFrame(function frame() {
       if (!reduced) paintTracks();
-      if (held.size > 0 || wantApproach || (coast && coast.walking)) pushCoast();
+      if (held.size > 0 || wantApproach || wantGoto || (coast && coast.walking)) pushCoast();
       requestAnimationFrame(frame);
     });
     if (location.search.includes("autotest=1")) {

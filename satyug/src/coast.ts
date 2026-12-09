@@ -82,6 +82,10 @@ export function approachDoor(coast: Coast): void {
   coast.path = routeTo(coast, 24, goalZ);
 }
 
+export function walkToward(coast: Coast, x: number, z: number): void {
+  coast.path = routeTo(coast, x, z);
+}
+
 export function followPath(coast: Coast, dt: number): boolean {
   const next = coast.path[0];
   if (!next) return false;
